@@ -30,5 +30,6 @@ const Pipeline = require('../js/pipeline.js');
 assert.ok(Pipeline.CHANNELS.includes('Google Ditmas Ave') && Pipeline.CHANNELS.includes('Google'), 'no per-listing Google choice');
 assert.strictEqual((server.match(/leadChannel:\{type:'string',enum:Pipeline\.CHANNELS/g) || []).length, 2, 'add_job and update_job must both take leadChannel');
 assert.ok(src.includes("leadChannel: p.leadChannel || ''") && src.includes('if (p.leadChannel) job.leadChannel = p.leadChannel;'), 'Pointy does not save leadChannel');
+assert.ok(server.includes('const NEEDS_JOB =') && server.includes('if (hits.length === 1) params.jobId = hits[0].jobId;'), 'a missing jobId is not filled in from the job name');
 
 console.log('pointy-tech: PASS');

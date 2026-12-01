@@ -1368,6 +1368,20 @@ app.post('/api/ai-assistant', rateLimit({ max: 30, windowMs: 60_000 }), async (r
     }
     const params = toolUse.input || {};
     if (params.leadChannel && !Pipeline.CHANNELS.includes(params.leadChannel)) delete params.leadChannel;
+    // The model sometimes leaves jobId out, and then the card has no Confirm button. Fill it in:
+    // the one job with that exact name, or the job just added in this chat.
+    const NEEDS_JOB = ['close_job', 'mark_lost', 'mark_estimate', 'update_job', 'dispatch_job', 'assign_tech', 'reopen_job', 'delete_job', 'add_note'];
+    if (NEEDS_JOB.includes(toolUse.name)) {
+      const norm = s => String(s || '').toLowerCase().trim();
+      const added = history.map(h => /\[added job for (.*), id:([^,\]]+)/.exec((h && h.text) || '')).filter(Boolean).pop();
+      const known = jobs.some(j => j.jobId === params.jobId) || (added && added[2] === params.jobId);
+      if (!known) {
+        const want = norm(params.customerName);
+        const hits = want ? jobs.filter(j => norm(j.customerName) === want) : [];
+        if (hits.length === 1) params.jobId = hits[0].jobId;
+        else if (added && (!want || norm(added[1]) === want)) params.jobId = added[2];
+      }
+    }
     // "add Zohar as technician" must never create a second Zohar in Settings.
     if (toolUse.name === 'add_tech') {
       const want = String(params.name || '').toLowerCase().trim();
