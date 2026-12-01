@@ -1033,7 +1033,7 @@
         </div>
       </div>
       <div class="pointy-input-bar">
-        <textarea id="pointy-input" class="pointy-input" rows="1" placeholder="Message Pointy&hellip;" oninput="this.style.height='auto';this.style.height=Math.min(this.scrollHeight,120)+'px'" onkeydown="if(event.key==='Enter'&&!event.shiftKey){event.preventDefault();App.pointySend()}"></textarea>
+        <textarea id="pointy-input" class="pointy-input" rows="1" placeholder="Message Pointy&hellip;" oninput="this.style.height='auto';this.style.height=Math.min(this.scrollHeight,120)+'px'" onkeydown="if(event.key==='Enter'&&(event.ctrlKey||event.metaKey)){event.preventDefault();App.pointySend()}"></textarea>
         <button class="pointy-send" onclick="App.pointySend()" aria-label="Send">&#8593;</button>
       </div>
     </section>

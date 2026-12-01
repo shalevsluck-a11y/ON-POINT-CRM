@@ -1237,6 +1237,7 @@ app.post('/api/ai-assistant', rateLimit({ max: 30, windowMs: 60_000 }), async (r
     if (message.length > 4000) return res.status(400).json({ error: 'Message too long' });
     const jobs = Array.isArray(req.body.jobs) ? req.body.jobs.slice(0, 150) : [];
     const history = Array.isArray(req.body.history) ? req.body.history.slice(-6) : [];
+    const techNames = (Array.isArray(req.body.techs) ? req.body.techs : []).slice(0, 30).map(t => String(t || '').slice(0, 40)).filter(Boolean);
 
     let apiKey;
     try { apiKey = require('fs').readFileSync(__dirname + '/.secrets/anthropic.key', 'utf8').trim(); }
@@ -1250,6 +1251,7 @@ app.post('/api/ai-assistant', rateLimit({ max: 30, windowMs: 60_000 }), async (r
           address:{type:'string',description:'street only'}, city:{type:'string'}, state:{type:'string'}, zip:{type:'string'},
           scheduledDate:{type:'string',description:'ISO YYYY-MM-DD or empty'}, scheduledTime:{type:'string'},
           description:{type:'string',description:'the service AND any price the user wrote, e.g. "cleaning + inspection $99"'}, company:{type:'string'}, reference:{type:'string'},
+          techName:{type:'string',description:'technician for this job, only when the user names one'},
           jobType:{type:'string',description:'one of: spring, opener, cable, roller, off_track, panel, new_door, tune_up, remote_keypad, weather_seal, commercial, chimney, locksmith, other'} }, required:['customerName'] } },
       { name: 'close_job', description: 'Close a job and record payment.',
         input_schema: { type:'object', properties:{
@@ -1322,6 +1324,7 @@ app.post('/api/ai-assistant', rateLimit({ max: 30, windowMs: 60_000 }), async (r
       'Status buckets: Open (new/scheduled/in_progress), Estimate (follow_up = quoted, awaiting decision), Closed (closed/paid), Lost.',
       'Lead formats often use labels: Co=company, PDL=reference, N=name, Ph=phone, Addr=address, Desc/Occu=service, Appt=date+time. "Pay 250 by zell" = jobTotal 250, paymentMethod zelle.',
       'DEFAULTS when adding: if no company is named it is On Point (their own); if no tech is named it is the owner himself.',
+      'TECHNICIANS on file: ' + (techNames.join(', ') || '(none)') + '. When the user names one of them for a job ("Zohar as technician", "tech Zohar", "give it to Zohar"): on a NEW job pass techName in add_job; on a job that already exists call assign_tech. add_tech is only for creating a brand-new technician who is not on this list.',
       'JOB TYPE: when adding or updating a job, set jobType from the service described — spring, opener (motor), cable, roller, off_track, panel, new_door (install/replace a door), tune_up (maintenance/inspection/service call/won\'t open), remote_keypad (remote/keypad/sensor), weather_seal, commercial (gate/rolling door), chimney, locksmith, other. LOST: when marking a job lost pass the reason the user gives; if they give none, ask "why?" in one short line instead of calling the tool.',
       'AUTHORITATIVE COUNTS (computed by the app, use these for any "how many" question): open=' + counts.open + ', estimate=' + counts.estimate + ', closed=' + counts.closed + ', lost=' + counts.lost + '. Open = new/scheduled/in_progress.',
       'CURRENT JOBS (use these exact ids):',

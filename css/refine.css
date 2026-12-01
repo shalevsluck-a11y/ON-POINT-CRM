@@ -256,7 +256,7 @@ main, .app-main, #app { background: var(--color-bg); }
 .pointy-bot { align-self:flex-start; }
 .pointy-avatar { flex:0 0 28px; width:28px; height:28px; border-radius:50%; background:var(--color-primary); color:#fff; display:flex; align-items:center; justify-content:center; font-size:15px; }
 .pointy-bubble { background:var(--color-surface); border:0.5px solid var(--color-border); border-radius:18px; padding:10px 14px; font-size:15px; line-height:1.45; box-shadow:var(--shadow-xs); }
-.pointy-user .pointy-bubble { background:var(--color-primary); color:#fff; border-color:transparent; border-bottom-right-radius:6px; }
+.pointy-user .pointy-bubble { white-space:pre-wrap; background:var(--color-primary); color:#fff; border-color:transparent; border-bottom-right-radius:6px; }
 .pointy-bot .pointy-bubble { border-bottom-left-radius:6px; }
 .pointy-typing { color:var(--color-text-muted); }
 .pointy-warn { color:var(--color-warning); font-weight:600; display:inline-block; margin-top:4px; }

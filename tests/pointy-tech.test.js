@@ -1,0 +1,26 @@
+// Regression: "add job ... Zohar as technician" added the job on the owner. Pointy now
+// resolves the named tech. Tests the real matcher from js/app.js.
+const assert = require('assert');
+const fs = require('fs');
+const path = require('path');
+
+const src = fs.readFileSync(path.join(__dirname, '..', 'js', 'app.js'), 'utf8');
+const m = src.match(/function _pointyFindTech\(name, techs\)\{[\s\S]*?\n  \}\n/);
+assert.ok(m, '_pointyFindTech not found in js/app.js');
+const find = new Function(m[0] + '\nreturn _pointyFindTech;')();
+
+const techs = [{ id: 'a', name: 'SHALEV', isOwner: true }, { id: 'b', name: 'ZOHAR BH' }, { id: 'c', name: 'Zo' }];
+assert.strictEqual(find('Zohar', techs).id, 'b');     // the operator's case
+assert.strictEqual(find(' zohar bh ', techs).id, 'b');
+assert.strictEqual(find('zo', techs).id, 'c');        // exact name beats "contains"
+assert.strictEqual(find('shalev', techs).id, 'a');
+assert.strictEqual(find('Mike', techs), null);
+assert.strictEqual(find('', techs), null);            // empty must not match the first tech
+assert.strictEqual(find('Zohar', undefined), null);
+
+const server = fs.readFileSync(path.join(__dirname, '..', 'server.js'), 'utf8');
+assert.ok(/name: 'add_job'[\s\S]{0,900}techName/.test(server), 'add_job has no techName');
+const html = fs.readFileSync(path.join(__dirname, '..', 'index.html'), 'utf8');
+assert.ok(!/id="pointy-input"[^>]*!event\.shiftKey/.test(html), 'plain Enter still sends in Pointy');
+
+console.log('pointy-tech: PASS');

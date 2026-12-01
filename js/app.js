@@ -6589,6 +6589,15 @@ const App = (() => {
 
   function _pointyEl() { return document.getElementById('pointy-messages'); }
 
+  // "zohar" -> the ZOHAR BH technician: exact name first, then a name that contains it.
+  function _pointyFindTech(name, techs){
+    const want = String(name || '').toLowerCase().trim();
+    if (!want) return null;
+    const list = techs || [];
+    return list.find(t => (t.name || '').toLowerCase() === want)
+      || list.find(t => (t.name || '').toLowerCase().includes(want)) || null;
+  }
+
   function _pointyFmt(t){ return _esc(String(t||'')).replace(/\*\*(.+?)\*\*/g,'<b>$1</b>').replace(/(^|<br>|\n)\s*[\-\u2022]\s*/g,'$1&bull; ').replace(/\n/g,'<br>'); }
 
   function _pointyAppend(role, html) {
@@ -6629,7 +6638,7 @@ const App = (() => {
       const res = await fetch('/api/ai-assistant', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json', 'Authorization': 'Bearer ' + token },
-        body: JSON.stringify({ message: msg, jobs, history: _pointyHistory.slice(-6) })
+        body: JSON.stringify({ message: msg, jobs, techs: (DB.getSettings().technicians || []).map(t => t.name), history: _pointyHistory.slice(-6) })
       });
       const data = await res.json().catch(() => ({}));
       typing?.remove();
@@ -6668,6 +6677,9 @@ const App = (() => {
           ? `<br>${_esc([p.address, p.city].filter(Boolean).join(', ') + (p.state ? ', ' + p.state : '') + (p.zip ? ' ' + p.zip : ''))}` : '') +
         (p.scheduledDate ? `<br><b>${_esc(_pointyDay(p.scheduledDate))}</b> ${_esc(p.scheduledTime ? _formatTime(_normTimeWindow(p.scheduledTime)) : '')}` : '') +
         (p.description ? `<br><i>${_esc(p.description)}</i>` : '') +
+        (p.techName ? (_pointyFindTech(p.techName, DB.getSettings().technicians)
+          ? `<br>Tech: <b>${_esc(_pointyFindTech(p.techName, DB.getSettings().technicians).name)}</b>`
+          : `<br><span class="pointy-warn">&#9888; No technician named ${_esc(p.techName)}. The job goes to you.</span>`) : '') +
         ((p.jobType || Pipeline.guessType(p.description || '')) ? `<br><span class="type-chip-static">${_esc(Pipeline.typeName(p.jobType || Pipeline.guessType(p.description || ''), DB.getSettings()))}</span>` : '');
     } else if (a === 'close_job') {
       const job = p.jobId ? DB.getJobById(p.jobId) : null;
@@ -6769,6 +6781,7 @@ const App = (() => {
       if (a === 'add_job') {
         const settings = DB.getSettings();
         const owner = (settings.technicians||[]).find(t => t.isOwner);
+        const tech = _pointyFindTech(p.techName, settings.technicians) || owner;
         const job = {
           jobId: DB.generateId(), status: 'scheduled', // no date = today (below), so always scheduled
           createdBy: Auth.getUser()?.id || null,
@@ -6779,14 +6792,14 @@ const App = (() => {
           description: p.description||'', notes: p.reference ? ('Ref: '+p.reference) : '',
           jobType: p.jobType || Pipeline.guessType(p.description || ''),
           rawLead: '', source: 'my_lead',
-          assignedTechId: owner?.id || '', assignedTechName: owner?.name || '', isSelfAssigned: !!owner,
-          techPercent: owner?.percent || 0, contractorName: '', contractorPct: 0, ownerPct: 100,
+          assignedTechId: tech?.id || '', assignedTechName: tech?.name || '', isSelfAssigned: !!tech?.isOwner,
+          techPercent: tech?.percent || 0, contractorName: '', contractorPct: 0, ownerPct: (tech && !tech.isOwner) ? 100 - (tech.percent || 0) : 100,
           estimatedTotal: 0, jobTotal: 0, partsCost: 0, taxAmount: 0, techPayout: 0, ownerPayout: 0, contractorFee: 0,
           paymentMethod: 'cash', photos: [], syncStatus: 'pending'
         };
         await DB.saveJob(job);
         try { SyncManager.queueJob(job.jobId); } catch(e){}
-        _pointyAppend('bot', `&#9989; Added <b>${_esc(job.customerName)}</b>.`);
+        _pointyAppend('bot', `&#9989; Added <b>${_esc(job.customerName)}</b>${(tech && !tech.isOwner) ? ' for ' + _esc(tech.name) : ''}.`);
       } else if (a === 'mark_lost') {
         const job = DB.getJobById(p.jobId); if (!job) throw new Error('Job not found');
         job.status = 'lost'; job.lostReason = Pipeline.reasonFromText(p.reason) || 'other'; job.lostNote = p.reason || ''; job.lostAt = new Date().toISOString();
@@ -6815,8 +6828,7 @@ const App = (() => {
       } else if (a === 'assign_tech') {
         const job = DB.getJobById(p.jobId); if (!job) throw new Error('Job not found');
         const st = DB.getSettings();
-        const want = String(p.techName||'').toLowerCase();
-        const t = (st.technicians||[]).find(x => (x.name||'').toLowerCase().includes(want));
+        const t = _pointyFindTech(p.techName, st.technicians);
         if (!t) throw new Error('No technician named ' + (p.techName||''));
         job.assignedTechId = t.id; job.assignedTechName = t.name;
         job.isSelfAssigned = !!t.isOwner; job.techPercent = t.percent || 0;
