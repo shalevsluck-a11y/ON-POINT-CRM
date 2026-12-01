@@ -6800,6 +6800,8 @@ const App = (() => {
         await DB.saveJob(job);
         try { SyncManager.queueJob(job.jobId); } catch(e){}
         _pointyAppend('bot', `&#9989; Added <b>${_esc(job.customerName)}</b>${(tech && !tech.isOwner) ? ' for ' + _esc(tech.name) : ''}.`);
+        // So a follow-up like "add Zohar as technician" knows which job was just added.
+        _pointyHistory.push({ role:'assistant', text: '[added job for ' + job.customerName + ', id:' + job.jobId + ', tech:' + (job.assignedTechName || 'none') + ']' });
       } else if (a === 'mark_lost') {
         const job = DB.getJobById(p.jobId); if (!job) throw new Error('Job not found');
         job.status = 'lost'; job.lostReason = Pipeline.reasonFromText(p.reason) || 'other'; job.lostNote = p.reason || ''; job.lostAt = new Date().toISOString();

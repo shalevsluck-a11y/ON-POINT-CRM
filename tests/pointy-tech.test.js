@@ -20,6 +20,8 @@ assert.strictEqual(find('Zohar', undefined), null);
 
 const server = fs.readFileSync(path.join(__dirname, '..', 'server.js'), 'utf8');
 assert.ok(/name: 'add_job'[\s\S]{0,900}techName/.test(server), 'add_job has no techName');
+assert.ok(server.includes("is already a technician"), 'add_tech can still duplicate an existing technician');
+assert.ok(src.includes("'[added job for '"), 'Pointy is not told which job was just added');
 const html = fs.readFileSync(path.join(__dirname, '..', 'index.html'), 'utf8');
 assert.ok(!/id="pointy-input"[^>]*!event\.shiftKey/.test(html), 'plain Enter still sends in Pointy');
 
