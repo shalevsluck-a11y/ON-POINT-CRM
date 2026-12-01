@@ -155,7 +155,7 @@ const Reports = (() => {
       estimates: all.filter(j => j.status === 'follow_up').length,
       estimateValue: all.filter(j => j.status === 'follow_up').reduce((s, j) => s + (+j.estimatedTotal || 0), 0),
       overdue: open.filter(j => j.scheduledDate && j.scheduledDate < today).length,
-      undispatched: open.filter(j => j.scheduledDate && !j.dispatchedAt && j.scheduledDate >= today).length,
+      undispatched: open.filter(j => j.scheduledDate && !j.dispatchedAt && !(j.assignedTechId || j.assignedTechName) && j.scheduledDate >= today).length,
       reviewAsked: paid.filter(j => j.reviewRequestedAt).length,
     };
 
@@ -259,7 +259,7 @@ const Reports = (() => {
             <div onclick="App.navigate('jobs',{filter:'open'})"><b>${n.open}</b><span>open</span></div>
             <div onclick="App.navigate('jobs',{filter:'estimate'})"><b>${n.estimates}</b><span>estimates${n.estimateValue ? ' · ' + money(n.estimateValue) : ''}</span></div>
             <div class="${n.overdue ? 'rp-bad' : ''}" onclick="App.navigate('dashboard')"><b>${n.overdue}</b><span>overdue</span></div>
-            <div class="${n.undispatched ? 'rp-warn' : ''}" onclick="App.navigate('dashboard')"><b>${n.undispatched}</b><span>not dispatched</span></div>
+            <div class="${n.undispatched ? 'rp-warn' : ''}" onclick="App.navigate('dashboard')"><b>${n.undispatched}</b><span>no technician</span></div>
           </div>
         </div>
 

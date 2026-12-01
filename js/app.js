@@ -771,8 +771,9 @@ const App = (() => {
       why: money(j) + j.followUpCount + ' reminders sent',
       actions: [{ label: 'Won', cls: 'btn-success', fn: `App.winEstimate('${j.jobId}')` }, { label: 'Lost', cls: 'btn-secondary', fn: `App.openLostSheet('${j.jobId}')` }] })));
 
-    add('dispatch', 'Not sent to a tech yet', allJobs.filter(j => Pipeline.isOpen(j) && !j.dispatchedAt && (j.scheduledDate === today || j.scheduledDate === tomorrow)).map(j => ({ job: j,
-      why: (j.scheduledDate === today ? 'Today' : 'Tomorrow') + (j.scheduledTime ? ' · ' + _formatTime(j.scheduledTime) : '') + (j.assignedTechName ? tech(j) : ' · no tech'),
+    // Only jobs with nobody on them. A job that has a tech is handled (owner 12-01).
+    add('dispatch', 'No technician yet', allJobs.filter(j => Pipeline.isOpen(j) && !Pipeline.hasTech(j) && !j.dispatchedAt && (j.scheduledDate === today || j.scheduledDate === tomorrow)).map(j => ({ job: j,
+      why: (j.scheduledDate === today ? 'Today' : 'Tomorrow') + (j.scheduledTime ? ' · ' + _formatTime(j.scheduledTime) : ''),
       actions: [{ label: 'Dispatch', cls: 'btn-primary', fn: `App.openDispatchModal('${j.jobId}')` }] })));
 
     add('leads', 'New leads — not booked', allJobs.filter(j => j.status === 'new' && !j.scheduledDate).map(j => ({ job: j,
@@ -5600,14 +5601,14 @@ const App = (() => {
     const first = _firstName(job);
     const when = _whenText(job);
     const tech = job.assignedTechName ? job.assignedTechName.trim().split(/\s+/)[0] : 'our technician';
-    const review = _reviewUrl(s);
+    const review = Pipeline.reviewLink(job) || _reviewUrl(s);
     const list = [];
     if (Pipeline.isOpen(job) && job.scheduledDate) {
       list.push({ id: 'confirm', title: 'Confirm the appointment', text: `Hi ${first}, it's ${BRAND}. Confirming your garage door appointment ${when}. Reply here if anything changes. Thank you!` });
       list.push({ id: 'onway', title: 'On the way', text: `Hi ${first}, ${tech} from ${BRAND} is on the way to you now. See you soon!` });
     }
     if (job.status === 'paid' || job.status === 'closed') {
-      list.push({ id: 'review', title: job.reviewRequestedAt ? 'Ask for a review (again)' : 'Ask for a review', text: `Hi ${first}, thanks for choosing ${BRAND}! If ${tech} did a good job, a quick Google review helps us a lot${review ? ': ' + review : '.'} Thank you!` });
+      list.push({ id: 'review', title: job.reviewRequestedAt ? 'Ask for a review (again)' : 'Ask for a review', text: `Hi ${first}, this is ${BRAND}. Thank you for having us out. If you have a minute, a Google review would help us a lot${review ? ': ' + review : '.'}` });
       list.push({ id: 'checkin', title: 'Check in after the job', text: `Hi ${first}, ${BRAND} checking in — is the garage door working the way it should? If anything is off, reply here and we will take care of it.` });
     }
     if (!list.length) list.push({ id: 'checkin', title: 'Check in', text: `Hi ${first}, ${BRAND} here — how can we help with your garage door? Reply here or call us at ${s.ownerPhone || '(929) 429-2429'}.` });
@@ -5651,12 +5652,13 @@ const App = (() => {
     sheet.innerHTML =
       '<div class="dispatch-choice-handle"></div>' +
       '<div class="dispatch-choice-title">Text ' + _esc(_firstName(job)) + '</div>' +
-      '<div class="dispatch-choice-sub">' + _esc(job.phone) + ' · WhatsApp it, or copy it into your text app</div>' +
+      '<div class="dispatch-choice-sub">' + _esc(job.phone) + ' · "Send text" goes out from 929-429-2429</div>' +
       templates.map((t, i) =>
         '<div class="msg-card' + (kind && t.id === kind ? ' msg-card-hot' : '') + '">' +
           '<div class="msg-title">' + _esc(t.title) + '</div>' +
           '<div class="msg-text">' + _esc(t.text) + '</div>' +
-          '<div class="msg-actions"><button type="button" class="btn btn-primary btn-sm" data-i="' + i + '" data-act="wa">WhatsApp</button>' +
+          '<div class="msg-actions"><button type="button" class="btn btn-primary btn-sm" data-i="' + i + '" data-act="quo">Send text</button>' +
+          '<button type="button" class="btn btn-secondary btn-sm" data-i="' + i + '" data-act="wa">WhatsApp</button>' +
           '<button type="button" class="btn btn-secondary btn-sm" data-i="' + i + '" data-act="copy">Copy</button></div>' +
         '</div>').join('') +
       '<button type="button" class="dispatch-choice-cancel">Cancel</button>';
@@ -5667,6 +5669,7 @@ const App = (() => {
       const t = templates[parseInt(b.dataset.i, 10)];
       if (!t) return;
       ov.remove();
+      if (b.dataset.act === 'quo') { quoText(jobId, t); return; }
       if (b.dataset.act === 'wa') {
         window.open(_waUrl(phone, t.text), '_blank', 'noopener');
         _afterMessage(jobId, t.id);
@@ -5676,6 +5679,24 @@ const App = (() => {
           .catch(() => showToast('Copy failed', 'error'));
       } else showToast('Clipboard not available', 'error');
     }));
+  }
+  // "Send text": the server texts the job's phone from the Quo line. One press = one text.
+  let _texting = false;
+  async function quoText(jobId, t) {
+    if (!Auth.isAdminOrDisp() || _texting) return;
+    _texting = true;
+    showToast('Sending the text...', 'info', 4000);
+    try {
+      const session = await SupabaseClient.auth.getSession();
+      const token = session?.data?.session?.access_token;
+      const res = await fetch('/api/quo-text', { method: 'POST',
+        headers: { 'Content-Type': 'application/json', 'Authorization': 'Bearer ' + token }, body: JSON.stringify({ jobId, text: t.text }) });
+      const r = await res.json().catch(() => ({}));
+      if (res.ok && r.ok) { showToast('Text sent from 929-429-2429', 'success', 5000); _afterMessage(jobId, t.id); }
+      else showToast(r.error || 'The text was not sent', 'warning', 8000);
+    } catch (e) {
+      showToast('The text was not sent - check the connection', 'error', 6000);
+    } finally { _texting = false; }
   }
   // What the message meant for the funnel.
   function _afterMessage(jobId, kind) {

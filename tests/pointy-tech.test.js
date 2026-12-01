@@ -31,5 +31,12 @@ assert.ok(Pipeline.CHANNELS.includes('Google Ditmas Ave') && Pipeline.CHANNELS.i
 assert.strictEqual((server.match(/leadChannel:\{type:'string',enum:Pipeline\.CHANNELS/g) || []).length, 2, 'add_job and update_job must both take leadChannel');
 assert.ok(src.includes("leadChannel: p.leadChannel || ''") && src.includes('if (p.leadChannel) job.leadChannel = p.leadChannel;'), 'Pointy does not save leadChannel');
 assert.ok(server.includes('const NEEDS_JOB =') && server.includes('if (hits.length === 1) params.jobId = hits[0].jobId;'), 'a missing jobId is not filled in from the job name');
+// The home list must not nag about jobs that already have a tech, and "Send text" must take the
+// phone from the job row on the server (never from the browser).
+assert.ok(src.includes("add('dispatch', 'No technician yet', allJobs.filter(j => Pipeline.isOpen(j) && !Pipeline.hasTech(j)"), 'home list still nags about jobs that have a tech');
+assert.ok(server.includes("app.post('/api/quo-text'") && server.includes(".from('jobs').select('phone').eq('job_id', jobId)"), 'quo-text must read the phone from the job');
+const quoRoute = server.slice(server.indexOf("app.post('/api/quo-text'"), server.indexOf('// Remind button on an estimate'));
+assert.ok(quoRoute.length > 200 && !quoRoute.includes('body || {}).phone') && !quoRoute.includes('body.phone'), 'quo-text must not take a phone from the browser');
+assert.ok(!src.includes('did a good job'), 'review text must not be conditional');
 
 console.log('pointy-tech: PASS');

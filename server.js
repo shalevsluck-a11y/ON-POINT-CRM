@@ -1058,6 +1058,43 @@ app.post('/api/test-push', async (req, res) => {
   }
 });
 
+// "Send text" in the message sheet: texts the job's customer from the Quo line (929-429-2429).
+// The number comes from the job row, never from the browser, so this cannot text anyone else.
+const QUO_FROM = 'PNYagoIYHT';
+app.post('/api/quo-text', rateLimit({ max: 6, windowMs: 60_000 }), async (req, res) => {
+  try {
+    const token = (req.headers.authorization || '').replace('Bearer ', '');
+    if (!token) return res.status(401).json({ error: 'Unauthorized' });
+    const { data: { user }, error: authError } = await supabaseAdmin.auth.getUser(token);
+    if (authError || !user) return res.status(401).json({ error: 'Invalid auth token' });
+    const { data: profile } = await supabaseAdmin.from('profiles').select('role').eq('id', user.id).single();
+    if (!profile || (profile.role !== 'admin' && profile.role !== 'dispatcher')) return res.status(403).json({ error: 'Not authorized' });
+    const jobId = String((req.body || {}).jobId || '');
+    const text = String((req.body || {}).text || '').trim();
+    if (!/^[A-Za-z0-9_-]{1,64}$/.test(jobId)) return res.status(400).json({ error: 'Bad job id' });
+    if (!text || text.length > 480) return res.status(400).json({ error: 'Bad message' });
+    const { data: job } = await supabaseAdmin.from('jobs').select('phone').eq('job_id', jobId).single();
+    const digits = String((job && job.phone) || '').replace(/\D/g, '').replace(/^1(?=\d{10}$)/, '');
+    if (!/^[2-9]\d{9}$/.test(digits)) return res.status(400).json({ error: 'No valid phone on this job' });
+    let key = '';
+    try { key = require('fs').readFileSync(__dirname + '/.secrets/quo.key', 'utf8').trim(); } catch (e) {}
+    if (!key) return res.status(500).json({ error: 'Quo is not connected' });
+    const r = await fetch('https://api.openphone.com/v1/messages', { method: 'POST',
+      headers: { Authorization: key, 'Content-Type': 'application/json' },
+      body: JSON.stringify({ content: text, from: QUO_FROM, to: ['+1' + digits] }) });
+    if (!r.ok) {
+      const t = await r.text().catch(() => '');
+      console.error('[quo-text]', jobId, r.status, t.slice(0, 300));
+      return res.status(502).json({ error: r.status === 402 ? 'Quo has no texting credit left' : 'Quo did not take the text (' + r.status + ')' });
+    }
+    console.log('[quo-text]', jobId, 'sent by', profile.role);
+    res.json({ ok: true });
+  } catch (e) {
+    console.error('[quo-text]', e.message);
+    res.status(500).json({ error: 'The text was not sent' });
+  }
+});
+
 // Remind button on an estimate: email only (owner 11-21). /root/estmail/followup.py sends ONE follow-up from service@,
 // writes the job note, and refuses a third one, a second one the same day, or any after the customer answered.
 app.post('/api/remind-email', rateLimit({ max: 10, windowMs: 60_000 }), async (req, res) => {

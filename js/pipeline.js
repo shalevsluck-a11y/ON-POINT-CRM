@@ -147,12 +147,31 @@ const Pipeline = (() => {
   function reasonName(id, settings) { if (!id) return ''; const r = lostReasons(settings).find(x => x.id === id); return r ? r.name : id; }
   function stageLabel(id) { const s = STAGES.find(x => x.id === id); return s ? s.label : id; }
 
+  // ── REVIEW LINK ───────────────────────────────────────────
+  // Google's own "write a review" box for the listing the customer used: the listing they found
+  // us on, else Jamaica for a Queens ZIP, else the main one. Straight to Google, no rating page first.
+  const REVIEW_LINKS = {
+    jamaica: 'https://search.google.com/local/writereview?placeid=ChIJI-dp1BVhwokRz-w9XTmX-zQ',
+    ditmas:  'https://search.google.com/local/writereview?placeid=ChIJVbRxGUxFwokRR94-dmfatyU',
+    royce:   'https://search.google.com/local/writereview?placeid=ChIJmdA49I-1MiQR5bubbdBcx_4',
+  };
+  function reviewListing(job) {
+    const ch = String((job && job.leadChannel) || '').toLowerCase();
+    if (ch.includes('all in one')) return '';        // other brand: no On Point link
+    for (const k of Object.keys(REVIEW_LINKS)) if (ch.includes(k)) return k;
+    return /^11[01346]/.test(String((job && job.zip) || '').trim()) ? 'jamaica' : 'royce';
+  }
+  function reviewLink(job) { return REVIEW_LINKS[reviewListing(job)] || ''; }
+  // No tech on the job at all. A job that has a tech never nags "not sent to a tech".
+  function hasTech(job) { return !!(job && (job.assignedTechId || job.assignedTechName)); }
+
   return {
     STAGES, OPEN_STATUSES, CHANNELS, JOB_TYPES, LOST_REASONS, FOLLOW_UP_DAYS,
     stageOf, stageLabel, isOpen, isOverdue,
     guessType, reasonFromText,
     addDays, nextFollowUpDay, followUpDue,
     jobTypes, lostReasons, typeName, reasonName,
+    reviewListing, reviewLink, hasTech,
   };
 })();
 

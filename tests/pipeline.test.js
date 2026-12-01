@@ -80,4 +80,17 @@ assert.strictEqual(P.typeName('', {}), '');
 assert.strictEqual(P.reasonName('price', {}), 'Price too high');
 assert.strictEqual(P.stageLabel('dispatched'), 'Dispatched');
 
+// Review link: the listing the customer found us on, else Jamaica for a Queens ZIP, else the main one.
+assert.strictEqual(P.reviewListing({ leadChannel: 'Google Ditmas Ave', zip: '11428' }), 'ditmas');
+assert.strictEqual(P.reviewListing({ leadChannel: 'Google Jamaica', zip: '11234' }), 'jamaica');
+assert.strictEqual(P.reviewListing({ leadChannel: 'Google', zip: '11428' }), 'jamaica');   // Queens Village
+assert.strictEqual(P.reviewListing({ leadChannel: '', zip: '11234' }), 'royce');
+assert.strictEqual(P.reviewListing({}), 'royce');
+assert.strictEqual(P.reviewLink({ leadChannel: 'Google All In One', zip: '11428' }), '');  // other brand
+assert.ok(P.reviewLink({ zip: '11428' }).startsWith('https://search.google.com/local/writereview?placeid='));
+// "Not sent to a tech" only nags when nobody is on the job.
+assert.strictEqual(P.hasTech({ assignedTechName: 'ZOHAR BH' }), true);
+assert.strictEqual(P.hasTech({ assignedTechId: 'x', assignedTechName: '' }), true);
+assert.strictEqual(P.hasTech({ assignedTechId: '', assignedTechName: '' }), false);
+
 console.log('pipeline: all checks pass');
