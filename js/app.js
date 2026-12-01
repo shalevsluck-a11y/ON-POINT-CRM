@@ -6633,7 +6633,7 @@ const App = (() => {
         .filter(j => j.status !== 'archived')
         .sort((a, b) => _rank(a) - _rank(b))
         .slice(0, 150)
-        .map(j => { const o = { jobId:j.jobId, customerName:j.customerName, status:j.status, tech:j.assignedTechName, date:j.scheduledDate, created:(j.createdAt||'').slice(0,10), phone:j.phone }; if (Auth.isAdmin() && (j.status==='paid'||j.status==='closed')) o.total = j.jobTotal; return o; });
+        .map(j => { const o = { jobId:j.jobId, customerName:j.customerName, status:j.status, tech:j.assignedTechName, found:j.leadChannel || undefined, date:j.scheduledDate, created:(j.createdAt||'').slice(0,10), phone:j.phone }; if (Auth.isAdmin() && (j.status==='paid'||j.status==='closed')) o.total = j.jobTotal; return o; });
 
       const res = await fetch('/api/ai-assistant', {
         method: 'POST',
@@ -6680,6 +6680,7 @@ const App = (() => {
         (p.techName ? (_pointyFindTech(p.techName, DB.getSettings().technicians)
           ? `<br>Tech: <b>${_esc(_pointyFindTech(p.techName, DB.getSettings().technicians).name)}</b>`
           : `<br><span class="pointy-warn">&#9888; No technician named ${_esc(p.techName)}. The job goes to you.</span>`) : '') +
+        (p.leadChannel ? `<br>Found us on: <b>${_esc(p.leadChannel)}</b>` : '') +
         ((p.jobType || Pipeline.guessType(p.description || '')) ? `<br><span class="type-chip-static">${_esc(Pipeline.typeName(p.jobType || Pipeline.guessType(p.description || ''), DB.getSettings()))}</span>` : '');
     } else if (a === 'close_job') {
       const job = p.jobId ? DB.getJobById(p.jobId) : null;
@@ -6728,8 +6729,8 @@ const App = (() => {
       body = '<b>' + _esc(p.customerName||'?') + '</b><br>Moves to the Estimate list for follow-up.' +
         (!p.jobId ? '<br><span class="pointy-warn">&#9888; Couldn\'t find that job.</span>' : '');
     } else if (a === 'update_job') {
-      const F = ['scheduledDate','scheduledTime','address','city','state','zip','description','notes','phone'];
-      const ch = F.filter(k => p[k]).map(k => k.replace('scheduled','') + ': ' + _esc(k === 'scheduledDate' ? _pointyDay(p[k]) : k === 'scheduledTime' ? _formatTime(_normTimeWindow(p[k])) : p[k])).join('<br>');
+      const F = ['scheduledDate','scheduledTime','address','city','state','zip','description','notes','phone','leadChannel'];
+      const ch = F.filter(k => p[k]).map(k => (k === 'leadChannel' ? 'found us on' : k.replace('scheduled','')) + ': ' + _esc(k === 'scheduledDate' ? _pointyDay(p[k]) : k === 'scheduledTime' ? _formatTime(_normTimeWindow(p[k])) : p[k])).join('<br>');
       title = 'Update job';
       body = '<b>' + _esc(p.customerName||'?') + '</b><br>' + (ch || 'No changes detected') +
         (!p.jobId ? '<br><span class="pointy-warn">&#9888; Couldn\'t find that job.</span>' : '');
@@ -6791,7 +6792,7 @@ const App = (() => {
           scheduledDate: p.scheduledDate || _todayStr(), scheduledTime: _normTimeWindow(p.scheduledTime),
           description: p.description||'', notes: p.reference ? ('Ref: '+p.reference) : '',
           jobType: p.jobType || Pipeline.guessType(p.description || ''),
-          rawLead: '', source: 'my_lead',
+          rawLead: '', source: 'my_lead', leadChannel: p.leadChannel || '',
           assignedTechId: tech?.id || '', assignedTechName: tech?.name || '', isSelfAssigned: !!tech?.isOwner,
           techPercent: tech?.percent || 0, contractorName: '', contractorPct: 0, ownerPct: (tech && !tech.isOwner) ? 100 - (tech.percent || 0) : 100,
           estimatedTotal: 0, jobTotal: 0, partsCost: 0, taxAmount: 0, techPayout: 0, ownerPayout: 0, contractorFee: 0,
@@ -6896,6 +6897,7 @@ const App = (() => {
         if (p.description) job.description = p.description;
         if (p.notes) job.notes = p.notes;
         if (p.jobType) job.jobType = p.jobType;
+        if (p.leadChannel) job.leadChannel = p.leadChannel;
         if (job.scheduledDate && job.status === 'new') job.status = 'scheduled';
         await DB.saveJob(job);
         try { SyncManager.queueJob(job.jobId); } catch(e){}

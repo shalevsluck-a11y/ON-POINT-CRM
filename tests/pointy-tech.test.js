@@ -25,4 +25,10 @@ assert.ok(src.includes("'[added job for '"), 'Pointy is not told which job was j
 const html = fs.readFileSync(path.join(__dirname, '..', 'index.html'), 'utf8');
 assert.ok(!/id="pointy-input"[^>]*!event\.shiftKey/.test(html), 'plain Enter still sends in Pointy');
 
+// "it's Google Ditmas": Pointy can fill "Found us on", per Google listing.
+const Pipeline = require('../js/pipeline.js');
+assert.ok(Pipeline.CHANNELS.includes('Google Ditmas Ave') && Pipeline.CHANNELS.includes('Google'), 'no per-listing Google choice');
+assert.strictEqual((server.match(/leadChannel:\{type:'string',enum:Pipeline\.CHANNELS/g) || []).length, 2, 'add_job and update_job must both take leadChannel');
+assert.ok(src.includes("leadChannel: p.leadChannel || ''") && src.includes('if (p.leadChannel) job.leadChannel = p.leadChannel;'), 'Pointy does not save leadChannel');
+
 console.log('pointy-tech: PASS');

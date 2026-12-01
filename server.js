@@ -2,6 +2,7 @@ const express = require('express');
 const path    = require('path');
 const { createClient } = require('@supabase/supabase-js');
 const { nyDate, nyDateLine, snapToNamedWeekday, keepPrices, aiCost, summarizeUsage } = require('./src/ai-usage');
+const Pipeline = require('./js/pipeline.js'); // same list the app shows under "Found us on"
 const TidyJob = require('./js/tidy.js');   // same file the browser loads: names/cities/states/zips look professional
 
 const app  = express();
@@ -1252,6 +1253,7 @@ app.post('/api/ai-assistant', rateLimit({ max: 30, windowMs: 60_000 }), async (r
           scheduledDate:{type:'string',description:'ISO YYYY-MM-DD or empty'}, scheduledTime:{type:'string'},
           description:{type:'string',description:'the service AND any price the user wrote, e.g. "cleaning + inspection $99"'}, company:{type:'string'}, reference:{type:'string'},
           techName:{type:'string',description:'technician for this job, only when the user names one'},
+          leadChannel:{type:'string',enum:Pipeline.CHANNELS,description:'how the customer found us, only when the user says it. "Google Ditmas" = Google Ditmas Ave; Google with no listing named = Google'},
           jobType:{type:'string',description:'one of: spring, opener, cable, roller, off_track, panel, new_door, tune_up, remote_keypad, weather_seal, commercial, chimney, locksmith, other'} }, required:['customerName'] } },
       { name: 'close_job', description: 'Close a job and record payment.',
         input_schema: { type:'object', properties:{
@@ -1267,6 +1269,7 @@ app.post('/api/ai-assistant', rateLimit({ max: 30, windowMs: 60_000 }), async (r
           jobId:{type:'string'}, customerName:{type:'string'},
           scheduledDate:{type:'string'}, scheduledTime:{type:'string'}, address:{type:'string'}, city:{type:'string'},
           state:{type:'string'}, zip:{type:'string'}, description:{type:'string'}, notes:{type:'string'}, phone:{type:'string'},
+          leadChannel:{type:'string',enum:Pipeline.CHANNELS,description:'how the customer found us, only when the user says it. "Google Ditmas" = Google Ditmas Ave; Google with no listing named = Google'},
           jobType:{type:'string',description:'one of: spring, opener, cable, roller, off_track, panel, new_door, tune_up, remote_keypad, weather_seal, commercial, chimney, locksmith, other'} },
           required:['customerName'] } },
       { name: 'bulk_action', description: 'Apply an action to MANY jobs at once. Supports excluding specific customers (e.g. "mark all open lost except Natalie and Brett") and explicit lists of jobIds.',
@@ -1311,7 +1314,7 @@ app.post('/api/ai-assistant', rateLimit({ max: 30, windowMs: 60_000 }), async (r
     const counts = { open: 0, estimate: 0, closed: 0, lost: 0 };
     for (const j of safeJobs) counts[bucket(j.status)]++;
     const jobLines = safeJobs.length
-      ? safeJobs.map(j => `- ${j.customerName || '?'} | ${j.status || '?'}${j.tech ? ' | tech:'+j.tech : ''}${j.date ? ' | '+j.date : ''}${j.created ? ' | created:'+j.created : ''}${(j.total!=null&&j.total!=='') ? ' | $'+j.total : ''} | id:${j.jobId}`).join('\n')
+      ? safeJobs.map(j => `- ${j.customerName || '?'} | ${j.status || '?'}${j.tech ? ' | tech:'+j.tech : ''}${j.found ? ' | found:'+j.found : ''}${j.date ? ' | '+j.date : ''}${j.created ? ' | created:'+j.created : ''}${(j.total!=null&&j.total!=='') ? ' | $'+j.total : ''} | id:${j.jobId}`).join('\n')
       : '(none)';
 
     const system = [
@@ -1325,6 +1328,7 @@ app.post('/api/ai-assistant', rateLimit({ max: 30, windowMs: 60_000 }), async (r
       'Lead formats often use labels: Co=company, PDL=reference, N=name, Ph=phone, Addr=address, Desc/Occu=service, Appt=date+time. "Pay 250 by zell" = jobTotal 250, paymentMethod zelle.',
       'DEFAULTS when adding: if no company is named it is On Point (their own); if no tech is named it is the owner himself.',
       'TECHNICIANS on file: ' + (techNames.join(', ') || '(none)') + '. When the user names one of them for a job ("Zohar as technician", "tech Zohar", "give it to Zohar"): on a NEW job pass techName in add_job; on a job that already exists call assign_tech. A name on this list is NEVER a new technician: never call add_tech for it. If the user names no job ("add Zohar as technician" right after a job was added), they mean the job just added in this chat: call assign_tech with that job. add_tech is only for creating a brand-new technician who is not on this list.',
+      'FOUND US ON (how the customer found us): ' + Pipeline.CHANNELS.join(', ') + '. When the user says where a lead came from ("Google Ditmas", "from the Jamaica listing", "Yelp", "a referral"), pass leadChannel: on a NEW job in add_job, on a job that already exists in update_job. The Google listings are Royce Pl, Ditmas Ave, Jamaica and All In One; if the user says Google and names no listing, use plain Google. If the user names no job ("it is Google Ditmas" right after a job was added), they mean the job just added in this chat. Never guess it: leave it out when the user did not say.',
       'ADDING A JOB never needs a question: a name or a phone is enough. If the lead has no service, no job type or no technician, call add_job anyway and leave those fields out. Never ask what service or job type it is.',
       'JOB TYPE: when adding or updating a job, set jobType from the service described — spring, opener (motor), cable, roller, off_track, panel, new_door (install/replace a door), tune_up (maintenance/inspection/service call/won\'t open), remote_keypad (remote/keypad/sensor), weather_seal, commercial (gate/rolling door), chimney, locksmith, other. LOST: when marking a job lost pass the reason the user gives; if they give none, ask "why?" in one short line instead of calling the tool.',
       'AUTHORITATIVE COUNTS (computed by the app, use these for any "how many" question): open=' + counts.open + ', estimate=' + counts.estimate + ', closed=' + counts.closed + ', lost=' + counts.lost + '. Open = new/scheduled/in_progress.',
@@ -1363,6 +1367,7 @@ app.post('/api/ai-assistant', rateLimit({ max: 30, windowMs: 60_000 }), async (r
       return res.json({ action: 'chat', reply: 'That one is owner-only — ask ' + 'the owner to do it in Settings.', usage: data.usage || null });
     }
     const params = toolUse.input || {};
+    if (params.leadChannel && !Pipeline.CHANNELS.includes(params.leadChannel)) delete params.leadChannel;
     // "add Zohar as technician" must never create a second Zohar in Settings.
     if (toolUse.name === 'add_tech') {
       const want = String(params.name || '').toLowerCase().trim();

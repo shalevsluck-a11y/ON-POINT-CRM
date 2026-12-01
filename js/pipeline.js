@@ -37,7 +37,7 @@ const Pipeline = (() => {
   }
 
   // How the customer found us. Jobs store the word itself.
-  const CHANNELS = ['Google', 'Website', 'Yelp', 'Facebook', 'Marketplace', 'Nextdoor', 'Thumbtack', 'Referral', 'Repeat customer', 'Postcard', 'Other'];
+  const CHANNELS = ['Google Royce Pl', 'Google Ditmas Ave', 'Google Jamaica', 'Google All In One', 'Google', 'Website', 'Yelp', 'Facebook', 'Marketplace', 'Nextdoor', 'Thumbtack', 'Referral', 'Repeat customer', 'Postcard', 'Other'];
 
   // ── JOB TYPES ─────────────────────────────────────────────
   // Defaults; Settings can replace the list. Jobs store the id.
